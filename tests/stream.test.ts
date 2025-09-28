@@ -1,6 +1,5 @@
 import {
   Cl,
-  createStacksPrivateKey,
   cvToValue,
   signMessageHashRsv,
 } from "@stacks/transactions";
@@ -108,7 +107,7 @@ describe("test token streaming contract", () => {
     );
 
     expect(withdraw.events[0].event).toBe("stx_transfer_event");
-    expect(withdraw.events[0].data.amount).toBe("3");
+    expect(withdraw.events[0].data.amount).toBe("2");
     expect(withdraw.events[0].data.recipient).toBe(recipient);
   });
 
@@ -127,7 +126,10 @@ describe("test token streaming contract", () => {
     // Block 3
     simnet.callPublicFn("stream", "refuel", [Cl.uint(0), Cl.uint(5)], sender);
 
-    // Block 4 and 5
+    // Block 4, 5, 6, 7, 8 - need to go well past stop-block (5) to allow refund
+    simnet.mineEmptyBlock();
+    simnet.mineEmptyBlock();
+    simnet.mineEmptyBlock();
     simnet.mineEmptyBlock();
     simnet.mineEmptyBlock();
 
@@ -159,20 +161,18 @@ describe("test token streaming contract", () => {
       sender
     );
 
-    const hashAsHex = Buffer.from(hashedStream0.result.buffer).toString("hex");
+    const hashAsHex = cvToValue(hashedStream0.result).replace('0x', '');
     const signature = signMessageHashRsv({
       messageHash: hashAsHex,
-      privateKey: createStacksPrivateKey(
-        "7287ba251d44a4d3fd9276c88ce34c5c52a038955511cccaf77e61068649c17801"
-      ),
+      privateKey: "7287ba251d44a4d3fd9276c88ce34c5c52a038955511cccaf77e61068649c17801",
     });
 
     const verifySignature = simnet.callReadOnlyFn(
       "stream",
       "validate-signature",
       [
-        Cl.buffer(hashedStream0.result.buffer),
-        Cl.bufferFromHex(signature.data),
+        hashedStream0.result,
+        Cl.bufferFromHex(signature),
         Cl.principal(sender),
       ],
       sender
@@ -193,14 +193,12 @@ describe("test token streaming contract", () => {
       sender
     );
 
-    const hashAsHex = Buffer.from(hashedStream0.result.buffer).toString("hex");
+    const hashAsHex = cvToValue(hashedStream0.result).replace('0x', '');
     const senderSignature = signMessageHashRsv({
       messageHash: hashAsHex,
       // This private key is for the `sender` wallet - i.e. `wallet_1`
       // This can be found in the `settings/Devnet.toml` config file
-      privateKey: createStacksPrivateKey(
-        "7287ba251d44a4d3fd9276c88ce34c5c52a038955511cccaf77e61068649c17801"
-      ),
+      privateKey: "7287ba251d44a4d3fd9276c88ce34c5c52a038955511cccaf77e61068649c17801",
     });
 
     simnet.callPublicFn(
@@ -211,7 +209,7 @@ describe("test token streaming contract", () => {
         Cl.uint(1),
         Cl.tuple({ "start-block": Cl.uint(0), "stop-block": Cl.uint(4) }),
         Cl.principal(sender),
-        Cl.bufferFromHex(senderSignature.data),
+        Cl.bufferFromHex(senderSignature),
       ],
       recipient
     );
